@@ -9,70 +9,92 @@ import android.view.inputmethod.EditorInfo
 import android.widget.*
 import org.mozilla.geckoview.*
 import java.net.URLEncoder
+import java.util.UUID
 
 class MainActivity : Activity() {
     private lateinit var runtime: GeckoRuntime
     private lateinit var browser: GeckoView
     private lateinit var address: EditText
+    private lateinit var progress: ProgressBar
     private lateinit var profileButton: Button
     private lateinit var tabsButton: Button
     private lateinit var privateButton: Button
-    private data class Tab(val session: GeckoSession, val profileId: String, val privateMode: Boolean)
     private val tabs = mutableListOf<Tab>()
     private var active = 0
     private var profileName = "Default"
     private var profileId = "default"
     private var privateMode = false
-    private val prefs by lazy { getSharedPreferences("profiles", MODE_PRIVATE) }
+    private var searchEngine = "Brave"
+    private val prefs by lazy { getSharedPreferences("fresh_identity", MODE_PRIVATE) }
+    private val history = mutableListOf<String>()
+    private val bookmarks = mutableListOf<String>()
+
+    private data class Tab(
+        val session: GeckoSession,
+        val profileId: String,
+        val profileName: String,
+        val privateMode: Boolean,
+        var url: String = "about:blank",
+        var title: String = "New tab"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(13, 17, 27)
-        window.navigationBarColor = Color.rgb(13, 17, 27)
+        window.statusBarColor = Color.rgb(12, 17, 29)
+        window.navigationBarColor = Color.rgb(12, 17, 29)
+        history.addAll(prefs.getString("history", "").orEmpty().split("\n").filter { it.startsWith("http") }.take(100))
+        bookmarks.addAll(prefs.getString("bookmarks", "").orEmpty().split("\n").filter { it.startsWith("http") })
+        searchEngine = prefs.getString("search_engine", "Brave") ?: "Brave"
         runtime = GeckoRuntime.create(this)
         buildUi()
         newTab("https://search.brave.com")
     }
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply { orientation = 1; setBackgroundColor(Color.rgb(13,17,27)) }
-        val row1 = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER_VERTICAL; setPadding(7,8,7,5) }
+        val root = LinearLayout(this).apply { orientation = 1; setBackgroundColor(Color.rgb(12, 17, 29)) }
+        val top = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER_VERTICAL; setPadding(8, 8, 8, 5) }
         profileButton = button("Default").also { it.setOnClickListener { showProfiles() } }
         address = EditText(this).apply {
             hint = "Search or enter address"; setSingleLine(true); textSize = 14f
             setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-            setBackgroundColor(Color.rgb(35,43,58)); setPadding(12,0,12,0)
+            setBackgroundColor(Color.rgb(34, 43, 59)); setPadding(12, 0, 12, 0)
             imeOptions = EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_GO) { navigate(); true } else false }
         }
-        row1.addView(profileButton, LinearLayout.LayoutParams(90,44))
-        row1.addView(address, LinearLayout.LayoutParams(0,44,1f).apply { setMargins(6,0,6,0) })
-        row1.addView(button("GO").also { it.setOnClickListener { navigate() } }, LinearLayout.LayoutParams(50,44))
-        root.addView(row1)
-        val row2 = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER; setPadding(6,0,6,5) }
-        val controls = listOf(
+        top.addView(profileButton, LinearLayout.LayoutParams(88, 44))
+        top.addView(address, LinearLayout.LayoutParams(0, 44, 1f).apply { setMargins(6, 0, 6, 0) })
+        top.addView(button("GO").also { it.setOnClickListener { navigate() } }, LinearLayout.LayoutParams(48, 44))
+        root.addView(top)
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = 0; visibility = ProgressBar.GONE
+        }
+        root.addView(progress, LinearLayout.LayoutParams(-1, 3))
+        val controls = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER; setPadding(6, 2, 6, 6) }
+        val buttons = listOf(
             button("‹").also { it.setOnClickListener { current()?.goBack() } },
             button("›").also { it.setOnClickListener { current()?.goForward() } },
             button("↻").also { it.setOnClickListener { current()?.reload() } },
             button("Tabs 1").also { tabsButton = it; it.setOnClickListener { showTabs() } },
             button("+").also { it.setOnClickListener { newTab("about:blank") } },
-            button("Private").also { privateButton = it; it.setOnClickListener { togglePrivate() } }
+            button("Private").also { privateButton = it; it.setOnClickListener { togglePrivate() } },
+            button("⋮").also { it.setOnClickListener { showMenu() } }
         )
-        controls.forEach { row2.addView(it, LinearLayout.LayoutParams(0,42,1f).apply { setMargins(2,0,2,0) }) }
-        root.addView(row2)
+        buttons.forEach { controls.addView(it, LinearLayout.LayoutParams(0, 42, 1f).apply { setMargins(2, 0, 2, 0) }) }
+        root.addView(controls)
         browser = GeckoView(this)
-        root.addView(browser, LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(TextView(this).apply {
-            text = "FRESH IDENTITY  •  TRACKING PROTECTION ON"; textSize = 10f
-            gravity = Gravity.CENTER; setTextColor(Color.rgb(130,148,174)); setPadding(4,8,4,8)
+            text = "FRESH IDENTITY  •  TRACKING PROTECTION ENABLED"
+            textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(132, 150, 177)); setPadding(4, 8, 4, 8)
         })
         setContentView(root)
     }
 
     private fun button(label: String) = Button(this).apply {
         text = label; textSize = 11f; isAllCaps = false; setTextColor(Color.WHITE)
-        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(43,55,75))
-        minWidth = 0; minimumWidth = 0; setPadding(2,0,2,0)
+        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(43, 55, 75))
+        minWidth = 0; minimumWidth = 0; setPadding(2, 0, 2, 0)
     }
 
     private fun newTab(uri: String) {
@@ -82,8 +104,45 @@ class MainActivity : Activity() {
             .useTrackingProtection(true)
             .build()
         val session = GeckoSession(settings)
+        session.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                runOnUiThread {
+                    val tab = tabs.find { it.session === session }
+                    if (tab != null) {
+                        tab.url = url
+                        if (tabs.indexOf(tab) == active) address.setText(url)
+                    }
+                    progress.progress = 5
+                    progress.visibility = ProgressBar.VISIBLE
+                }
+            }
+            override fun onProgressChange(session: GeckoSession, value: Int) {
+                runOnUiThread {
+                    if (tabs.getOrNull(active)?.session === session) {
+                        progress.progress = value
+                        if (value >= 100) progress.visibility = ProgressBar.GONE
+                    }
+                }
+            }
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                runOnUiThread {
+                    val tab = tabs.find { it.session === session } ?: return@runOnUiThread
+                    if (tab.url.startsWith("http")) {
+                        history.remove(tab.url); history.add(0, tab.url)
+                        while (history.size > 100) history.removeAt(history.lastIndex)
+                        persistLists()
+                    }
+                    if (tabs.getOrNull(active)?.session === session) progress.visibility = ProgressBar.GONE
+                }
+            }
+        }
+        session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String) {
+                runOnUiThread { tabs.find { it.session === session }?.title = title }
+            }
+        }
         session.open(runtime)
-        tabs.add(Tab(session, profileId, privateMode))
+        tabs.add(Tab(session, profileId, profileName, privateMode, uri))
         active = tabs.lastIndex
         browser.setSession(session)
         address.setText(if (uri == "about:blank") "" else uri)
@@ -97,9 +156,12 @@ class MainActivity : Activity() {
         var value = address.text.toString().trim()
         if (value.isBlank()) return
         if (!value.contains("://") && !value.startsWith("about:")) {
-            value = if (value.contains(".") && !value.contains(" "))
-                "https://$value" else "https://search.brave.com/search?q=" + URLEncoder.encode(value, "UTF-8")
+            value = if (value.contains(".") && !value.contains(" ")) "https://" + value else {
+                val base = if (searchEngine == "DuckDuckGo") "https://duckduckgo.com/?q=" else "https://search.brave.com/search?q="
+                base + URLEncoder.encode(value, "UTF-8")
+            }
         }
+        tabs.getOrNull(active)?.url = value
         current()?.loadUri(value)
         address.setText(value)
     }
@@ -107,52 +169,157 @@ class MainActivity : Activity() {
     private fun togglePrivate() {
         privateMode = !privateMode
         newTab("about:blank")
-        Toast.makeText(this, if (privateMode) "Private session started" else "Normal session started", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (privateMode) "Private tab opened" else "Normal tab opened", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun profileNames(): MutableList<String> =
+        (prefs.getString("profile_names", "Default") ?: "Default").split("\n").filter { it.isNotBlank() }.distinct().toMutableList()
+
+    private fun profileKey(name: String) = "profile_id_" + name
+
+    private fun idForProfile(name: String): String {
+        if (name == "Default") return "default"
+        val old = prefs.getString(profileKey(name), null)
+        if (old != null) return old
+        val id = "p-" + UUID.randomUUID().toString()
+        prefs.edit().putString(profileKey(name), id).apply()
+        return id
     }
 
     private fun showProfiles() {
-        val names = (prefs.getString("names", "Default") ?: "Default").split("|").filter { it.isNotBlank() }.distinct().toMutableList()
-        val options = (names + "＋ Create profile").toTypedArray()
-        AlertDialog.Builder(this).setTitle("Browser profiles").setItems(options) { _, index ->
-            if (index == options.lastIndex) {
-                val input = EditText(this).apply { hint = "Profile name" }
-                AlertDialog.Builder(this).setTitle("New profile").setView(input)
-                    .setPositiveButton("Create") { _, _ ->
-                        val name = input.text.toString().trim().ifBlank { "Profile ${names.size + 1}" }
-                        if (name !in names) names.add(name)
-                        prefs.edit().putString("names", names.joinToString("|")).apply()
-                        selectProfile(name)
-                    }.setNegativeButton("Cancel", null).show()
-            } else selectProfile(names[index])
+        val names = profileNames()
+        val choices = names + "＋ Create profile"
+        AlertDialog.Builder(this).setTitle("Choose browser profile")
+            .setItems(choices.toTypedArray()) { _, index ->
+                if (index == names.size) createProfile(names) else selectProfile(names[index])
+            }
+            .setNeutralButton("Manage") { _, _ -> manageProfiles() }.show()
+    }
+
+    private fun createProfile(names: MutableList<String>) {
+        val input = EditText(this).apply { hint = "Profile name" }
+        AlertDialog.Builder(this).setTitle("Create isolated profile").setView(input)
+            .setPositiveButton("Create") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank() || name == "Default" || name in names) {
+                    Toast.makeText(this, "Choose a unique profile name", Toast.LENGTH_SHORT).show()
+                } else {
+                    names.add(name)
+                    prefs.edit().putString("profile_names", names.joinToString("\n")).apply()
+                    idForProfile(name)
+                    selectProfile(name)
+                }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun manageProfiles() {
+        val names = profileNames().filter { it != "Default" }
+        if (names.isEmpty()) {
+            AlertDialog.Builder(this).setMessage("No extra profiles yet.").setPositiveButton("OK", null).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Select profile to remove").setItems(names.toTypedArray()) { _, index ->
+            val name = names[index]
+            AlertDialog.Builder(this).setMessage("Remove '" + name + "' from the profile list? Local browser data may remain until app data is cleared.")
+                .setPositiveButton("Remove") { _, _ ->
+                    val remaining = profileNames().filter { it != name }
+                    prefs.edit().putString("profile_names", remaining.joinToString("\n")).remove(profileKey(name)).apply()
+                    if (profileName == name) selectProfile("Default")
+                    else Toast.makeText(this, "Profile removed from list", Toast.LENGTH_SHORT).show()
+                }.setNegativeButton("Cancel", null).show()
         }.show()
     }
 
     private fun selectProfile(name: String) {
-        profileName = name
-        profileId = if (name == "Default") "default" else "profile-" + name.lowercase().replace(Regex("[^a-z0-9]+"), "-")
-        privateMode = false
+        profileName = name; profileId = idForProfile(name); privateMode = false
         newTab("about:blank")
     }
 
     private fun showTabs() {
-        val labels = tabs.mapIndexed { i, tab -> "Tab ${i+1} • ${if (tab.privateMode) "Private" else tab.profileId}" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Open tabs").setItems(labels) { _, index ->
-            active = index; browser.setSession(tabs[index].session); refresh()
-        }.setNegativeButton("Close current") { _, _ -> closeTab() }
-            .setPositiveButton("Done", null).show()
+        val labels = tabs.mapIndexed { i, tab ->
+            (if (i == active) "● " else "") + (i + 1).toString() + ". " + tab.title.take(24) +
+                " • " + if (tab.privateMode) "Private" else tab.profileName
+        }
+        AlertDialog.Builder(this).setTitle("Open tabs (" + tabs.size + ")")
+            .setItems(labels.toTypedArray()) { _, index ->
+                active = index; browser.setSession(tabs[index].session)
+                address.setText(if (tabs[index].url == "about:blank") "" else tabs[index].url)
+                privateMode = tabs[index].privateMode
+                profileName = tabs[index].profileName; profileId = tabs[index].profileId
+                refresh()
+            }
+            .setNeutralButton("Close current") { _, _ -> closeTab() }
+            .setPositiveButton("New tab") { _, _ -> newTab("about:blank") }.show()
     }
 
     private fun closeTab() {
-        if (tabs.size <= 1) { current()?.loadUri("about:blank"); return }
+        if (tabs.size <= 1) {
+            current()?.loadUri("about:blank"); tabs.getOrNull(active)?.url = "about:blank"; address.setText("")
+            return
+        }
         tabs.removeAt(active).session.close()
         active = (active - 1).coerceAtLeast(0)
         browser.setSession(tabs[active].session)
+        privateMode = tabs[active].privateMode
+        profileName = tabs[active].profileName; profileId = tabs[active].profileId
+        address.setText(if (tabs[active].url == "about:blank") "" else tabs[active].url)
         refresh()
     }
 
+    private fun showMenu() {
+        val items = arrayOf("Add bookmark", "Bookmarks", "Recent history", "Privacy & settings", "Clear local history")
+        AlertDialog.Builder(this).setTitle("Browser menu").setItems(items) { _, which ->
+            when (which) {
+                0 -> addBookmark()
+                1 -> showSavedList(bookmarks, "Bookmarks")
+                2 -> showSavedList(history, "Recent history")
+                3 -> showSettings()
+                4 -> AlertDialog.Builder(this).setMessage("Clear the locally saved history list? This does not clear website cookies or GeckoView cache.")
+                    .setPositiveButton("Clear") { _, _ -> history.clear(); persistLists(); Toast.makeText(this, "Local history cleared", Toast.LENGTH_SHORT).show() }
+                    .setNegativeButton("Cancel", null).show()
+            }
+        }.show()
+    }
+
+    private fun addBookmark() {
+        val url = tabs.getOrNull(active)?.url ?: return
+        if (!url.startsWith("http")) {
+            Toast.makeText(this, "Open a website first", Toast.LENGTH_SHORT).show(); return
+        }
+        if (url !in bookmarks) bookmarks.add(0, url)
+        persistLists(); Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showSavedList(items: List<String>, title: String) {
+        if (items.isEmpty()) {
+            AlertDialog.Builder(this).setTitle(title).setMessage("Nothing saved yet.").setPositiveButton("OK", null).show(); return
+        }
+        AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, index ->
+            address.setText(items[index]); navigate()
+        }.setNegativeButton("Close", null).show()
+    }
+
+    private fun showSettings() {
+        val details = "Engine: Mozilla GeckoView (embedded)\nTracking protection: enabled in every session\nProfiles: separate Gecko storage contexts\nPrivate tabs: private Gecko sessions\nSearch: " + searchEngine +
+            "\nVPN: not included\n\nPrivacy limits: profiles do not change your IP address or hide account/device signals. Private mode does not make you anonymous. Advanced site-permission and full cookie/cache controls are not yet exposed."
+        AlertDialog.Builder(this).setTitle("Privacy & settings").setMessage(details)
+            .setNeutralButton("Search engine") { _, _ ->
+                val engines = arrayOf("Brave", "DuckDuckGo")
+                AlertDialog.Builder(this).setTitle("Default search engine")
+                    .setSingleChoiceItems(engines, if (searchEngine == "DuckDuckGo") 1 else 0) { dialog, which ->
+                        searchEngine = engines[which]; prefs.edit().putString("search_engine", searchEngine).apply(); dialog.dismiss()
+                    }.setNegativeButton("Cancel", null).show()
+            }.setPositiveButton("OK", null).show()
+    }
+
+    private fun persistLists() {
+        prefs.edit().putString("history", history.distinct().take(100).joinToString("\n"))
+            .putString("bookmarks", bookmarks.distinct().joinToString("\n")).apply()
+    }
+
     private fun refresh() {
-        tabsButton.text = "Tabs ${tabs.size}"
-        profileButton.text = profileName.take(10)
+        tabsButton.text = "Tabs " + tabs.size
+        profileButton.text = profileName.take(9)
         privateButton.text = if (privateMode) "Private ON" else "Private"
     }
 
