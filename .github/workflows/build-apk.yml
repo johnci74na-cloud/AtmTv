@@ -24,6 +24,12 @@ jobs:
           python3 scripts/check_streams.py | tee /tmp/stream-check.log
           cat stream-check-summary.md >> "$GITHUB_STEP_SUMMARY"
         continue-on-error: true
+      - name: Save stream check report
+        uses: actions/upload-artifact@v4
+        with:
+          name: BanglaWorld-TV-stream-check
+          path: stream-check-summary.md
+          if-no-files-found: warn
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
