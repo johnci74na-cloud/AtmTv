@@ -114,6 +114,15 @@ private object PlaybackSession {\n    var activePlayer: ExoPlayer? = null\n}\n\n
         super.onCreate(savedInstanceState)
         setContent { BanglaWorldApp() }
     }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PlaybackSession.activePlayer?.isPlaying == true) {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+            )
+        }
+    }
 }
 
 @Composable
@@ -419,7 +428,8 @@ private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
     }
     var serverIndex by remember(channel.name) { mutableIntStateOf(0) }
     var serverMenuExpanded by remember { mutableStateOf(false) }
-    val activity = context as? Activity\n    val player = remember(channel.name, serverIndex) {
+    val activity = context as? Activity\n    val activity = context as? Activity
+    val player = remember(channel.name, serverIndex) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(streamUrls[serverIndex]))
             addListener(object : Player.Listener {
@@ -433,7 +443,14 @@ private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
         }
     }
     DisposableEffect(player) {
-        onDispose { player.release() }
+        PlaybackSession.activePlayer = player
+        val previousOrientation = activity?.requestedOrientation
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose {
+            if (PlaybackSession.activePlayer === player) PlaybackSession.activePlayer = null
+            activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            player.release()
+        }
     }
     Dialog(
         onDismissRequest = onClose,
