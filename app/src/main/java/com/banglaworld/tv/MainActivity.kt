@@ -109,7 +109,11 @@ private val channelList = listOf(
     TvChannel("Super Simple Songs", "International", "Kids", "https://janson-supersimplesongs-1-us.roku.wurl.tv/playlist.m3u8", "English")
 )
 
-private object PlaybackSession {\n    var activePlayer: ExoPlayer? = null\n}\n\nclass MainActivity : ComponentActivity() {
+private object PlaybackSession {
+    var activePlayer: ExoPlayer? = null
+}
+
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { BanglaWorldApp() }
@@ -230,7 +234,8 @@ fun BanglaWorldApp() {
                         ).padding(19.dp)) {
                             Text("PREMIUM LIVE TV", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                             Spacer(Modifier.height(9.dp))
-                            Text("Live television.\nOne world.", fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
+                            Text("Live television.
+One world.", fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
                             Spacer(Modifier.height(7.dp))
                             Text("Discover free public channels from Bangladesh and around the world.", color = Muted, fontSize = 13.sp)
                             Spacer(Modifier.height(15.dp))
@@ -428,7 +433,8 @@ private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
     }
     var serverIndex by remember(channel.name) { mutableIntStateOf(0) }
     var serverMenuExpanded by remember { mutableStateOf(false) }
-    val activity = context as? Activity\n    val activity = context as? Activity
+    val activity = context as? Activity
+    val activity = context as? Activity
     val player = remember(channel.name, serverIndex) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(streamUrls[serverIndex]))
