@@ -34,6 +34,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 
@@ -59,9 +61,13 @@ data class TvChannel(
  * Other channel entries remain visible in the guide but are not falsely marked playable.
  */
 private val channelList = listOf(
-    TvChannel("BTV", "Bangladesh", "Entertainment"),
+    TvChannel("BTV", "Bangladesh", "Entertainment",
+        "https://www.btvlive.gov.bd/live/37f2df30-3edf-42f3-a2ee-6185002c841c/BD/355ba051-9a60-48aa-adcf-5a6c64da8c5c/index.m3u8"),
+    TvChannel("BTV Sangsad", "Bangladesh", "News",
+        "https://www.btvlive.gov.bd/live/37f2df30-3edf-42f3-a2ee-6185002c841c/BD/9ee3b4f9-fd0a-47c5-a135-2575c5691613/index.m3u8"),
+    TvChannel("BTV Chattogram", "Bangladesh", "News",
+        "https://www.btvlive.gov.bd/live/37f2df30-3edf-42f3-a2ee-6185002c841c/BD/a707f2dc-9704-413a-a67c-17c64a77c350/index.m3u8"),
     TvChannel("BTV News", "Bangladesh", "News"),
-    TvChannel("BTV Chattogram", "Bangladesh", "News"),
     TvChannel("Somoy TV", "Bangladesh", "News"),
     TvChannel("Jamuna TV", "Bangladesh", "News"),
     TvChannel("Channel 24", "Bangladesh", "News"),
@@ -403,9 +409,20 @@ private fun ChannelRow(
 @Composable
 private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
     val context = LocalContext.current
-    val player = remember(channel.streamUrl) {
+    val streamUrls = remember(channel) {
+        (listOfNotNull(channel.streamUrl) + channel.alternateStreamUrls).distinct()
+    }
+    var serverIndex by remember(channel.name) { mutableIntStateOf(0) }
+    var serverMenuExpanded by remember { mutableStateOf(false) }
+    val player = remember(channel.name, serverIndex) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(channel.streamUrl!!))
+            setMediaItem(MediaItem.fromUri(streamUrls[serverIndex]))
+            addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    // Try the next configured public server automatically.
+                    if (serverIndex < streamUrls.lastIndex) serverIndex += 1
+                }
+            })
             prepare()
             playWhenReady = true
         }
@@ -420,10 +437,29 @@ private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(channel.name, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Box {
+                        TextButton(onClick = { serverMenuExpanded = true }, enabled = streamUrls.size > 1) {
+                            Text("SERVER ${serverIndex + 1}", color = Teal)
+                        }
+                        DropdownMenu(
+                            expanded = serverMenuExpanded,
+                            onDismissRequest = { serverMenuExpanded = false }
+                        ) {
+                            streamUrls.forEachIndexed { index, _ ->
+                                DropdownMenuItem(
+                                    text = { Text("Server ${index + 1}") },
+                                    onClick = {
+                                        serverIndex = index
+                                        serverMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                     TextButton(onClick = onClose) { Text("CLOSE", color = Teal) }
                 }
                 AndroidView(
@@ -438,7 +474,10 @@ private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().weight(1f)
                 )
                 Text(
-                    "If playback fails, the broadcaster may have changed or region-restricted its public stream.",
+                    if (streamUrls.size > 1)
+                        "Server error হলে পরের server স্বয়ংক্রিয়ভাবে চেষ্টা করা হবে।"
+                    else
+                        "এই চ্যানেলের একটি public stream configured। Broadcaster stream পরিবর্তন বা region restriction দিলে playback বন্ধ হতে পারে।",
                     color = Muted,
                     fontSize = 11.sp,
                     modifier = Modifier.fillMaxWidth().background(Panel).padding(12.dp)
