@@ -137,11 +137,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        session.contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onTitleChange(session: GeckoSession, title: String) {
-                runOnUiThread { tabs.find { it.session === session }?.title = title }
-            }
-        }
         session.open(runtime)
         tabs.add(Tab(session, profileId, profileName, privateMode, uri))
         active = tabs.lastIndex
