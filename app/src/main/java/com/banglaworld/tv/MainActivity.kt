@@ -48,7 +48,8 @@ data class TvChannel(
     val name: String,
     val country: String,
     val category: String,
-    val streamUrl: String? = null
+    val streamUrl: String? = null,
+    val language: String = "—"
 ) {
     val playable: Boolean get() = !streamUrl.isNullOrBlank()
 }
@@ -82,7 +83,19 @@ private val channelList = listOf(
     TvChannel("CGTN", "International", "News",
         "https://news.cgtn.com/resource/live/english/cgtn-news.m3u8"),
     TvChannel("TRT World", "International", "News",
-        "https://tv-trtworld.medya.trt.com.tr/master.m3u8")
+        "https://tv-trtworld.medya.trt.com.tr/master.m3u8"),
+
+    // Dedicated children's section. These entries are discovery listings;
+    // playback is enabled only after an authorized public stream is verified.
+    TvChannel("Duronto TV", "Bangladesh", "Kids", language = "বাংলা"),
+    TvChannel("Cartoon Network Hindi", "India", "Kids", language = "हिन्दी"),
+    TvChannel("Pogo", "India", "Kids", language = "हिन्दी"),
+    TvChannel("Sony YAY!", "India", "Kids", language = "हिन्दी"),
+    TvChannel("Nick Hindi", "India", "Kids", language = "हिन्दी"),
+    TvChannel("Discovery Kids", "India", "Kids", language = "हिन्दी"),
+    TvChannel("Hungama TV", "India", "Kids", language = "हिन्दी"),
+    TvChannel("Disney Channel India", "India", "Kids", language = "हिन्दी"),
+    TvChannel("Gubbare", "India", "Kids", language = "हिन्दी")
 )
 
 class MainActivity : ComponentActivity() {
@@ -117,6 +130,7 @@ fun BanglaWorldApp() {
         val matchesTab = when (selectedTab) {
             "Favorites" -> channel.name in favorites
             "Recent" -> channel.name in recent
+            "Kids" -> channel.category == "Kids"
             else -> true
         }
         matchesQuery && matchesCountry && matchesCategory && matchesTab
@@ -248,6 +262,7 @@ fun BanglaWorldApp() {
                                 when (selectedTab) {
                                     "Favorites" -> "Your favorites"
                                     "Recent" -> "Recently watched"
+                                    "Kids" -> "Kids & Cartoons"
                                     else -> if (selectedCountry == "All") "Explore channels" else selectedCountry
                                 },
                                 fontSize = 19.sp,
@@ -304,6 +319,18 @@ fun BanglaWorldApp() {
                         label = { Text("Recent") },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFF193A45))
                     )
+                    NavigationBarItem(
+                        selected = selectedTab == "Kids",
+                        onClick = {
+                            selectedTab = "Kids"
+                            selectedCategory = "All"
+                            selectedCountry = "All"
+                            query = ""
+                        },
+                        icon = { Icon(Icons.Default.Face, null) },
+                        label = { Text("Kids") },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Teal, selectedTextColor = Teal, indicatorColor = Color(0xFF193A45))
+                    )
                 }
             }
         }
@@ -348,7 +375,13 @@ private fun ChannelRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(channel.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text("${channel.country} • ${channel.category}", color = Muted, fontSize = 10.sp)
+            Text(
+                if (channel.category == "Kids" && channel.language != "—")
+                    "${channel.country} • Kids • ${channel.language}"
+                else "${channel.country} • ${channel.category}",
+                color = Muted,
+                fontSize = 10.sp
+            )
             Text(
                 if (channel.playable) "PUBLIC STREAM • TAP TO WATCH" else "STREAM NOT VERIFIED",
                 color = if (channel.playable) Teal else Amber,
