@@ -51,7 +51,8 @@ data class TvChannel(
     val country: String,
     val category: String,
     val streamUrl: String? = null,
-    val language: String = "—"
+    val language: String = "—",
+    val alternateStreamUrls: List<String> = emptyList()
 ) {
     val playable: Boolean get() = !streamUrl.isNullOrBlank()
 }
