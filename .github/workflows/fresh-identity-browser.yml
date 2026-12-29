@@ -1,0 +1,27 @@
+name: Fresh Identity Browser Android Build
+on:
+  push:
+    branches: [fresh-identity-browser]
+    paths:
+      - "fresh-identity-browser/**"
+      - ".github/workflows/fresh-identity-browser.yml"
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        run: gradle -p fresh-identity-browser assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fresh-Identity-Browser-debug
+          path: fresh-identity-browser/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
