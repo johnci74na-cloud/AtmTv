@@ -115,8 +115,7 @@ fun BanglaWorldApp() {
                     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
                         Text("FEATURED", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Spacer(Modifier.height(8.dp))
-                        Text("Live television,
-one world.", fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+                        Text("Live television, one world.", fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
                         Spacer(Modifier.height(8.dp))
                         Text("Browse free-to-air channels from Bangladesh and around the world.", color = Muted, fontSize = 13.sp)
                         Spacer(Modifier.height(14.dp))
