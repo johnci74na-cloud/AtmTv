@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MultiCamApp(
                 onStartCameraServer = { startCameraServer() },
-                onStopCameraServer = { stopCameraRecording() }
+                onStopCameraServer = { stopCameraServer() }
             )
         }
     }
@@ -109,11 +109,15 @@ class MainActivity : ComponentActivity() {
         cameraRecording = null
     }
 
-    override fun onDestroy() {
+    private fun stopCameraServer() {
         stopCameraRecording()
         try { cameraServer?.stop() } catch (_: Exception) { }
         cameraServer = null
         latestFrameSink = null
+    }
+
+    override fun onDestroy() {
+        stopCameraServer()
         super.onDestroy()
     }
 
@@ -356,6 +360,24 @@ private fun ControllerScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+                }
+            }
+            Text("PROGRAM OUTPUT • Camera ${selected + 1}", style = MaterialTheme.typography.titleMedium)
+            cameras.getOrNull(selected)?.let { activeIp ->
+                key(activeIp) {
+                    AndroidView(
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                settings.javaScriptEnabled = true
+                                loadDataWithBaseURL(
+                                    "http://$activeIp:8765/",
+                                    "<html><body style='margin:0;background:#111'><img id='f' style='width:100%;height:auto' src='http://$activeIp:8765/frame'><script>setInterval(()=>{document.getElementById('f').src='http://$activeIp:8765/frame?t='+Date.now()},250)</script></body></html>",
+                                    "text/html", "UTF-8", null
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(230.dp)
+                    )
                 }
             }
             Text("Selected program camera: Camera ${selected + 1}")
