@@ -9,8 +9,17 @@ android {
         applicationId = "com.freshidentity.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
+    }
+    // Build a device-specific APK instead of one oversized universal APK.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = false
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
