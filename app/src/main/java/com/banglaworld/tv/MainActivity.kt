@@ -69,7 +69,6 @@ private val channelList = listOf(
     TvChannel("ATN Bangla", "Bangladesh", "Entertainment", "https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/atnbd-8-org.stream/tracks-v1a1/mono.m3u8"),
     TvChannel("Bangla TV", "Bangladesh", "Entertainment", "https://drk6xq0vhn.gpcdn.net/hls/bangla_tv_hd.m3u8"),
     TvChannel("Bijoy TV", "Bangladesh", "Entertainment", "https://drk6xq0vhn.gpcdn.net/hls/bijoy_tv.m3u8"),
-    TvChannel("Boishakhi TV", "Bangladesh", "Entertainment", "https://boishakhi.sonarbanglatv.com/boishakhi/boishakhitv/index.m3u8"),
     TvChannel("Channel 9", "Bangladesh", "Entertainment", "https://nkafmbewiff.gpcdn.net/tile_7/1080p.m3u8"),
     TvChannel("Channel i", "Bangladesh", "Entertainment", "https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/channeli-8-org.stream/tracks-v1a1/mono.m3u8"),
     TvChannel("DBC News", "Bangladesh", "News", "https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/dbcnews.stream/tracks-v1a1/mono.m3u8"),
