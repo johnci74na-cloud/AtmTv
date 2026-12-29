@@ -2,6 +2,8 @@ package com.multicamstudio
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
@@ -16,7 +18,6 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -86,11 +87,18 @@ class MainActivity : ComponentActivity() {
     private fun startCameraRecording() {
         val capture = activeVideoCapture ?: return
         if (cameraRecording != null) return
-        val folder = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
-        folder.mkdirs()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val file = File(folder, "MultiCam_$stamp.mp4")
-        val options = FileOutputOptions.Builder(file).build()
+        val contentValues = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "MultiCam_$stamp.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/MultiCam Studio")
+            }
+        }
+        val options = MediaStoreOutputOptions.Builder(
+            contentResolver,
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        ).setContentValues(contentValues).build()
         try {
             var pending = capture.output.prepareRecording(this, options)
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
