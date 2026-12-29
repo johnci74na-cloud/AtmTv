@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.content.ContentValues
 import android.provider.MediaStore
+import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
@@ -41,6 +42,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -301,11 +304,35 @@ private var latestFrameSink: ((ByteArray) -> Unit)? = null
 
 @Composable
 private fun ControllerScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     var ipInput by remember { mutableStateOf("") }
     val cameras = remember { mutableStateListOf<String>() }
     var selected by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("একই Wi-Fi / Hotspot-এ Camera ফোন যুক্ত করুন") }
+    var programRecording by remember { mutableStateOf(false) }
+    var programRecorder by remember { mutableStateOf<ProgramRecorder?>(null) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(programRecording, selected, cameras.size, programRecorder) {
+        while (isActive && programRecording) {
+            val ip = cameras.getOrNull(selected)
+            if (ip != null) {
+                val bitmap = withContext(Dispatchers.IO) { fetchFrameBitmap(ip) }
+                if (bitmap != null) {
+                    withContext(Dispatchers.IO) { programRecorder?.writeFrame(bitmap) }
+                    bitmap.recycle()
+                }
+            }
+            delay(66)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            programRecorder?.stop()
+            programRecorder = null
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Master Control", style = MaterialTheme.typography.headlineMedium)
@@ -389,12 +416,68 @@ private fun ControllerScreen(onBack: () -> Unit) {
                 }
             }
             Text("Selected program camera: Camera ${selected + 1}")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !programRecording,
+                    onClick = {
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                val recorder = ProgramRecorder(
+                                    context.contentResolver,
+                                    context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+                                )
+                                recorder.start()
+                                withContext(Dispatchers.Main) {
+                                    programRecorder = recorder
+                                    programRecording = true
+                                    status = "PROGRAM REC চলছে • ক্যামেরা বদলালে ভিডিওতেও বদলাবে"
+                                }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) { status = "Program recording শুরু হয়নি: ${e.message}" }
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("PROGRAM REC") }
+                Button(
+                    enabled = programRecording,
+                    onClick = {
+                        programRecording = false
+                        scope.launch(Dispatchers.IO) {
+                            programRecorder?.stop()
+                            withContext(Dispatchers.Main) {
+                                programRecorder = null
+                                status = "Program video Movies / MultiCam Studio-তে সংরক্ষিত"
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("STOP PROGRAM") }
+            }
         } else {
             Spacer(Modifier.height(24.dp))
             Text("এখনো Camera যুক্ত হয়নি। Camera ফোনে MultiCam Studio খুলে Camera Phone নির্বাচন করুন।")
             Spacer(Modifier.weight(1f))
         }
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+    }
+}
+
+
+private fun fetchFrameBitmap(ip: String): android.graphics.Bitmap? {
+    return try {
+        val connection = (URL("http://$ip:8765/frame").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 1800
+            readTimeout = 1800
+            requestMethod = "GET"
+        }
+        val bitmap = if (connection.responseCode == 200) {
+            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } else null
+        connection.disconnect()
+        bitmap
+    } catch (_: Exception) {
+        null
     }
 }
 
