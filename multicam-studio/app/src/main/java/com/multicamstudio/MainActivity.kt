@@ -1,84 +1,348 @@
 package com.multicamstudio
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
 import android.os.Bundle
+import android.os.Environment
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
 
 private enum class DeviceRole { CONTROLLER, CAMERA }
 
 class MainActivity : ComponentActivity() {
+    private var cameraRecording: Recording? = null
+    private var cameraServer: CameraHttpServer? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MultiCamApp() }
+        setContent {
+            MultiCamApp(
+                onStartCameraServer = { startCameraServer() },
+                onStopCameraServer = { stopCameraRecording() }
+            )
+        }
+    }
+
+    private fun startCameraServer() {
+        if (cameraServer != null) return
+        val server = CameraHttpServer(
+            onStartRecording = { runOnUiThread { startCameraRecording() } },
+            onStopRecording = { runOnUiThread { stopCameraRecording() } }
+        )
+        try {
+            server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+            cameraServer = server
+        } catch (_: Exception) {
+            cameraServer = null
+        }
+    }
+
+    private fun startCameraRecording() {
+        val capture = activeVideoCapture ?: return
+        if (cameraRecording != null) return
+        val folder = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
+        folder.mkdirs()
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(folder, "MultiCam_$stamp.mp4")
+        val options = FileOutputOptions.Builder(file).build()
+        try {
+            cameraRecording = capture.output
+                .prepareRecording(this, options)
+                .withAudioEnabled()
+                .start(ContextCompat.getMainExecutor(this)) { event ->
+                    if (event is VideoRecordEvent.Finalize) cameraRecording = null
+                }
+        } catch (_: Exception) {
+            cameraRecording = null
+        }
+    }
+
+    private fun stopCameraRecording() {
+        try { cameraRecording?.stop() } catch (_: Exception) { }
+        cameraRecording = null
+    }
+
+    override fun onDestroy() {
+        stopCameraRecording()
+        try { cameraServer?.stop() } catch (_: Exception) { }
+        cameraServer = null
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile var activeVideoCapture: VideoCapture<Recorder>? = null
     }
 }
 
 @Composable
-private fun MultiCamApp() {
+private fun MultiCamApp(
+    onStartCameraServer: () -> Unit,
+    onStopCameraServer: () -> Unit
+) {
     var role by remember { mutableStateOf<DeviceRole?>(null) }
-    var cameraCount by remember { mutableIntStateOf(2) }
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
-            if (role == null) {
-                Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("MultiCam Studio", style = MaterialTheme.typography.headlineLarge)
-                    Spacer(Modifier.height(8.dp))
-                    Text("একটি মোবাইল দিয়ে একাধিক ক্যামেরা নিয়ন্ত্রণ করুন")
-                    Spacer(Modifier.height(28.dp))
-                    Button(onClick = { role = DeviceRole.CONTROLLER }, modifier = Modifier.fillMaxWidth()) {
-                        Text("এই মোবাইলটি Master / Controller")
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { role = DeviceRole.CAMERA }, modifier = Modifier.fillMaxWidth()) {
-                        Text("এই মোবাইলটি Camera")
-                    }
-                }
-            } else if (role == DeviceRole.CAMERA) {
-                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-                    Text("Camera Device", style = MaterialTheme.typography.headlineMedium)
-                    Text("পরবর্তী ধাপে এখানে ক্যামেরা প্রিভিউ, রেকর্ডিং ও Master-এর সঙ্গে Pairing যুক্ত হবে।")
-                    Spacer(Modifier.height(20.dp))
-                    Button(onClick = { role = null }) { Text("Back") }
-                }
-            } else {
-                Column(Modifier.fillMaxSize().padding(20.dp)) {
-                    Text("Master Control", style = MaterialTheme.typography.headlineMedium)
-                    Text("সর্বোচ্চ ৩টি Camera ফোন")
-                    Spacer(Modifier.height(12.dp))
-                    Text("ক্যামেরার সংখ্যা")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (2..3).forEach { count ->
-                            Button(onClick = { cameraCount = count }) { Text("$count Camera") }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Text("Camera preview slots")
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items((1..cameraCount).toList()) { number ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text("Camera $number")
-                                    Text("Waiting for camera connection")
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Button(onClick = { role = null }) { Text("Back") }
-                }
+            when (role) {
+                null -> RoleChooser(
+                    onController = { role = DeviceRole.CONTROLLER },
+                    onCamera = { role = DeviceRole.CAMERA }
+                )
+                DeviceRole.CAMERA -> CameraScreen(onStartCameraServer, onStopCameraServer) { role = null }
+                DeviceRole.CONTROLLER -> ControllerScreen { role = null }
             }
         }
+    }
+}
+
+@Composable
+private fun RoleChooser(onController: () -> Unit, onCamera: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("MultiCam Studio", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(8.dp))
+        Text("একটি মোবাইল দিয়ে ২–৩টি ক্যামেরা নিয়ন্ত্রণ করুন")
+        Spacer(Modifier.height(28.dp))
+        Button(onClick = onController, modifier = Modifier.fillMaxWidth()) { Text("Master / Controller") }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onCamera, modifier = Modifier.fillMaxWidth()) { Text("Camera Phone") }
+    }
+}
+
+@Composable
+private fun CameraScreen(
+    onStartServer: () -> Unit,
+    onStopServer: () -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permissionGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    var serverStarted by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        permissionGranted = grants[Manifest.permission.CAMERA] == true
+    }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+
+    LaunchedEffect(permissionGranted, previewView) {
+        val view = previewView ?: return@LaunchedEffect
+        if (!permissionGranted) return@LaunchedEffect
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            try {
+                val provider = future.get()
+                val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
+                val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
+                val videoCapture = VideoCapture.withOutput(recorder)
+                MainActivity.activeVideoCapture = videoCapture
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(Executors.newSingleThreadExecutor()) { image ->
+                    try {
+                        val y = image.planes[0].buffer
+                        val u = image.planes[1].buffer
+                        val v = image.planes[2].buffer
+                        val ySize = y.remaining()
+                        val uvSize = u.remaining()
+                        val nv21 = ByteArray(ySize + uvSize * 2)
+                        y.get(nv21, 0, ySize)
+                        val uBytes = ByteArray(uvSize); u.get(uBytes)
+                        val vBytes = ByteArray(uvSize); v.get(vBytes)
+                        var p = ySize
+                        for (i in 0 until uvSize) {
+                            nv21[p++] = vBytes[i]
+                            nv21[p++] = uBytes[i]
+                        }
+                        val yuv = YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
+                        val out = ByteArrayOutputStream()
+                        yuv.compressToJpeg(Rect(0, 0, image.width, image.height), 55, out)
+                        (context as? MainActivity)?.let { activity ->
+                            activity.runOnUiThread { }
+                        }
+                        latestFrameSink?.invoke(out.toByteArray())
+                    } catch (_: Exception) {
+                    } finally {
+                        image.close()
+                    }
+                }
+                provider.unbindAll()
+                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, videoCapture, analysis)
+                onStartServer()
+                serverStarted = true
+            } catch (_: Exception) {
+                serverStarted = false
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onStopServer()
+            MainActivity.activeVideoCapture = null
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Camera Phone", style = MaterialTheme.typography.headlineMedium)
+        Text(if (serverStarted) "Camera server active • Port 8765" else "Camera setup")
+        Spacer(Modifier.height(12.dp))
+        AndroidView(
+            factory = { ctx -> PreviewView(ctx).also { previewView = it } },
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = {
+                permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (permissionGranted) "Camera permission ready" else "Allow camera and microphone") }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+    }
+}
+
+@Volatile
+private var latestFrameSink: ((ByteArray) -> Unit)? = null
+
+@Composable
+private fun ControllerScreen(onBack: () -> Unit) {
+    var ipInput by remember { mutableStateOf("") }
+    val cameras = remember { mutableStateListOf<String>() }
+    var selected by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf("একই Wi-Fi / Hotspot-এ Camera ফোন যুক্ত করুন") }
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Master Control", style = MaterialTheme.typography.headlineMedium)
+        Text(status, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = ipInput,
+            onValueChange = { ipInput = it },
+            label = { Text("Camera IP (যেমন 192.168.1.12)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                val ip = ipInput.trim()
+                if (ip.isNotEmpty() && ip !in cameras && cameras.size < 3) {
+                    cameras.add(ip)
+                    ipInput = ""
+                    status = "Camera address যোগ হয়েছে: $ip"
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Add Camera") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                scope.launch(Dispatchers.IO) {
+                    val results = cameras.map { ip -> requestCamera(ip, "start") }
+                    status = if (results.all { it }) "সব Camera-তে রেকর্ডিং শুরু করার কমান্ড পাঠানো হয়েছে" else "কিছু Camera-তে সংযোগ হয়নি"
+                }
+            }, modifier = Modifier.weight(1f)) { Text("সব REC") }
+            Button(onClick = {
+                scope.launch(Dispatchers.IO) {
+                    val results = cameras.map { ip -> requestCamera(ip, "stop") }
+                    status = if (results.all { it }) "সব Camera-তে Stop কমান্ড পাঠানো হয়েছে" else "কিছু Camera-তে সংযোগ হয়নি"
+                }
+            }, modifier = Modifier.weight(1f)) { Text("সব STOP") }
+        }
+        if (cameras.isNotEmpty()) {
+            Text("Live camera previews")
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(cameras) { index, ip ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Camera ${index + 1} • $ip", modifier = Modifier.weight(1f))
+                                Button(onClick = { selected = index }) { Text(if (selected == index) "LIVE" else "Select") }
+                            }
+                            AndroidView(
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        settings.javaScriptEnabled = true
+                                        loadDataWithBaseURL(
+                                            "http://$ip:8765/",
+                                            "<html><body style='margin:0;background:#111'><img id='f' style='width:100%;height:auto' src='http://$ip:8765/frame'><script>setInterval(()=>{document.getElementById('f').src='http://$ip:8765/frame?t='+Date.now()},500)</script></body></html>",
+                                            "text/html", "UTF-8", null
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(180.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Text("Selected program camera: Camera ${selected + 1}")
+        } else {
+            Spacer(Modifier.height(24.dp))
+            Text("এখনো Camera যুক্ত হয়নি। Camera ফোনে MultiCam Studio খুলে Camera Phone নির্বাচন করুন।")
+            Spacer(Modifier.weight(1f))
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+    }
+}
+
+private fun requestCamera(ip: String, action: String): Boolean {
+    return try {
+        val connection = (URL("http://$ip:8765/$action").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 2500
+            readTimeout = 2500
+            requestMethod = "GET"
+        }
+        val ok = connection.responseCode == 200
+        connection.disconnect()
+        ok
+    } catch (_: Exception) {
+        false
     }
 }
