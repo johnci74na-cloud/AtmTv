@@ -1,9 +1,13 @@
 package com.iosx.launcher
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ResolveInfo
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.view.View
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,21 +37,19 @@ import androidx.compose.ui.viewinterop.AndroidView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
-private data class LaunchableApp(
-    val label: String,
-    val packageName: String,
-    val icon: Drawable
-)
+private data class LaunchableApp(val label: String, val packageName: String, val icon: Drawable)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         setContent { IOSXHome() }
     }
 }
@@ -60,6 +62,33 @@ private fun IOSXHome() {
     var query by remember { mutableStateOf("") }
     var showLibrary by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var batteryPercent by remember { mutableIntStateOf(-1) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+
+    DisposableEffect(context) {
+        val batteryReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
+                    val level = intent.getIntExtra("level", -1)
+                    val scale = intent.getIntExtra("scale", -1)
+                    batteryPercent = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        @Suppress("DEPRECATION")
+        context.registerReceiver(batteryReceiver, filter)
+        onDispose {
+            try { context.unregisterReceiver(batteryReceiver) } catch (_: IllegalArgumentException) { }
+        }
+    }
 
     fun loadApps() {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -67,116 +96,96 @@ private fun IOSXHome() {
             .mapNotNull { info: ResolveInfo ->
                 val activity = info.activityInfo ?: return@mapNotNull null
                 if (activity.packageName == context.packageName) return@mapNotNull null
-                LaunchableApp(
-                    info.loadLabel(pm)?.toString() ?: activity.name,
-                    activity.packageName,
-                    info.loadIcon(pm)
-                )
+                LaunchableApp(info.loadLabel(pm)?.toString() ?: activity.name, activity.packageName, info.loadIcon(pm))
             }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase(Locale.getDefault()) }
     }
-
     LaunchedEffect(Unit) { loadApps() }
 
     val filtered = apps.filter { it.label.contains(query, ignoreCase = true) }
     val pinned = apps.take(4)
+    val date = remember(now) { SimpleDateFormat("EEE, d MMM", Locale.ENGLISH).format(Date(now)) }
+    val clock = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(
-            Brush.linearGradient(
-                listOf(Color(0xFF17233E), Color(0xFF647B9D), Color(0xFFB8C9D8), Color(0xFF596A83))
-            )
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF273954), Color(0xFF7890AD), Color(0xFFB7C9D9), Color(0xFF8EA2B8)))
         )
     ) {
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 70.dp, end = 22.dp).size(190.dp)
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 118.dp, end = 20.dp).size(205.dp)
             .clip(CircleShape).background(Color.White.copy(alpha = .10f)))
-        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 140.dp, start = 8.dp).size(230.dp)
-            .clip(CircleShape).background(Color(0xFFB8D9F4).copy(alpha = .13f)))
+        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 130.dp, start = 8.dp).size(240.dp)
+            .clip(CircleShape).background(Color(0xFFD8E8F6).copy(alpha = .13f)))
 
         Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date()),
-                    color = Color.White.copy(alpha = .9f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text("●  ●  ●   87%", color = Color.White, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(date, color = Color.White.copy(alpha = .96f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Text("•••", color = Color.White, fontSize = 14.sp)
+                Spacer(Modifier.width(10.dp))
+                Text(if (batteryPercent >= 0) "$batteryPercent%" else "—%",
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
-
-            Spacer(Modifier.height(22.dp))
-            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()),
-                color = Color.White, fontSize = 58.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
-            Text("Have a beautiful day", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
-
             Spacer(Modifier.height(26.dp))
+            Text(clock, color = Color.White, fontSize = 68.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp)
+            Text("Have a beautiful day", color = Color.White.copy(alpha = .9f), fontSize = 17.sp)
+            Spacer(Modifier.height(42.dp))
 
             if (showLibrary || showSearch) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (showLibrary) "App Library" else "Search",
-                        color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f))
+                    Text(if (showLibrary) "App Library" else "Search", color = Color.White,
+                        fontSize = 25.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text("Done", color = Color.White, modifier = Modifier.clickable {
                         showLibrary = false; showSearch = false; query = ""
                     })
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search apps") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Search apps") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                    singleLine = true, shape = RoundedCornerShape(22.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color.White.copy(alpha = .55f),
-                        unfocusedBorderColor = Color.White.copy(alpha = .3f),
-                        focusedContainerColor = Color.White.copy(alpha = .13f),
-                        unfocusedContainerColor = Color.White.copy(alpha = .13f),
+                        focusedBorderColor = Color.White.copy(alpha = .55f), unfocusedBorderColor = Color.White.copy(alpha = .3f),
+                        focusedContainerColor = Color.White.copy(alpha = .13f), unfocusedContainerColor = Color.White.copy(alpha = .13f),
                         focusedLeadingIconColor = Color.White, unfocusedLeadingIconColor = Color.White,
-                        focusedPlaceholderColor = Color.White.copy(alpha = .65f),
-                        unfocusedPlaceholderColor = Color.White.copy(alpha = .65f)
+                        focusedPlaceholderColor = Color.White.copy(alpha = .65f), unfocusedPlaceholderColor = Color.White.copy(alpha = .65f)
                     )
                 )
                 Spacer(Modifier.height(12.dp))
                 LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filtered, key = { it.packageName }) { app -> AppTile(app) }
                 }
             } else {
                 LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(apps.take(20), key = { it.packageName }) { app -> AppTile(app) }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.clip(CircleShape).background(Color.White.copy(alpha = .20f))
-                            .clickable { showSearch = true }.padding(horizontal = 18.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text("Search", color = Color.White.copy(alpha = .95f), fontSize = 13.sp)
+                    Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .20f))
+                        .clickable { showSearch = true }.padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Search", color = Color.White, fontSize = 15.sp)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                            .background(Color.White.copy(alpha = .23f))
-                            .padding(horizontal = 13.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp))
+                        .background(Color.White.copy(alpha = .24f)).padding(horizontal = 16.dp, vertical = 15.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         pinned.forEach { AppIconOnly(it) }
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .18f))
+                        Box(Modifier.size(54.dp).clip(CircleShape).background(Color.White.copy(alpha = .19f))
                             .clickable { showLibrary = true }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Search, "App Library", tint = Color.White)
+                            Icon(Icons.Default.Search, "App Library", tint = Color.White, modifier = Modifier.size(27.dp))
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("Tap Search for App Library",
-                        color = Color.White.copy(alpha = .65f), fontSize = 10.sp)
+                    Text("Tap Search for App Library", color = Color.White.copy(alpha = .68f), fontSize = 12.sp)
                 }
             }
         }
@@ -188,22 +197,20 @@ private fun AppTile(app: LaunchableApp) {
     val context = LocalContext.current
     Column(horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth().clickable {
-            val launch = context.packageManager.getLaunchIntentForPackage(app.packageName)
-            if (launch != null) context.startActivity(launch)
+            context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
         }) {
-        AppIcon(app, 56)
-        Spacer(Modifier.height(6.dp))
-        Text(app.label, color = Color.White, fontSize = 11.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis)
+        AppIcon(app, 58)
+        Spacer(Modifier.height(7.dp))
+        Text(app.label, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun AppIconOnly(app: LaunchableApp) {
     val context = LocalContext.current
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).clickable {
+    Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).clickable {
         context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
-    }) { AppIcon(app, 48) }
+    }) { AppIcon(app, 52) }
 }
 
 @Composable
