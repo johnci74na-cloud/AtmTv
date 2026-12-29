@@ -91,7 +91,6 @@ private val channelList = listOf(
     TvChannel("DW English", "International", "News", "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"),
     TvChannel("France 24 English", "International", "News", "https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_2300.m3u8"),
     TvChannel("NHK World", "International", "Documentary", "https://masterpl.hls.nhkworld.jp/hls/w/live/smarttv.m3u8"),
-    TvChannel("CGTN", "International", "News", "https://news.cgtn.com/resource/live/english/cgtn-news.m3u8"),
     TvChannel("TRT World", "International", "News", "https://tv-trtworld.medya.trt.com.tr/master.m3u8"),
 
     // Dedicated Kids section: Hindi streams are listed in the public playlist source.
