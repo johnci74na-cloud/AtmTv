@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,7 +89,6 @@ private fun IOSXHome() {
             )
         )
     ) {
-        // Soft translucent light shapes create a Liquid Glass-inspired wallpaper.
         Box(Modifier.align(Alignment.TopEnd).padding(top = 70.dp, end = 22.dp).size(190.dp)
             .clip(CircleShape).background(Color.White.copy(alpha = .10f)))
         Box(Modifier.align(Alignment.BottomStart).padding(bottom = 140.dp, start = 8.dp).size(230.dp)
@@ -133,10 +131,13 @@ private fun IOSXHome() {
                     shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color.White.copy(.55f), unfocusedBorderColor = Color.White.copy(.3f),
-                        focusedContainerColor = Color.White.copy(.13f), unfocusedContainerColor = Color.White.copy(.13f),
+                        focusedBorderColor = Color.White.copy(alpha = .55f),
+                        unfocusedBorderColor = Color.White.copy(alpha = .3f),
+                        focusedContainerColor = Color.White.copy(alpha = .13f),
+                        unfocusedContainerColor = Color.White.copy(alpha = .13f),
                         focusedLeadingIconColor = Color.White, unfocusedLeadingIconColor = Color.White,
-                        focusedPlaceholderColor = Color.White.copy(.65f), unfocusedPlaceholderColor = Color.White.copy(.65f)
+                        focusedPlaceholderColor = Color.White.copy(alpha = .65f),
+                        unfocusedPlaceholderColor = Color.White.copy(alpha = .65f)
                     )
                 )
                 Spacer(Modifier.height(12.dp))
@@ -157,7 +158,7 @@ private fun IOSXHome() {
                     ) {
                         Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(7.dp))
-                        Text("Search", color = Color.White.copy(.95f), fontSize = 13.sp)
+                        Text("Search", color = Color.White.copy(alpha = .95f), fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(
@@ -168,14 +169,14 @@ private fun IOSXHome() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         pinned.forEach { AppIconOnly(it) }
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(.18f))
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .18f))
                             .clickable { showLibrary = true }, contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Search, "App Library", tint = Color.White)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("Swipe-free demo • Tap search for App Library",
-                        color = Color.White.copy(.65f), fontSize = 10.sp)
+                    Text("Tap Search for App Library",
+                        color = Color.White.copy(alpha = .65f), fontSize = 10.sp)
                 }
             }
         }
