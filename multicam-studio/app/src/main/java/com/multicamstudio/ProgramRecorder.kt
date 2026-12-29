@@ -11,6 +11,8 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
+import android.net.Uri
 import android.provider.MediaStore
 import android.view.Surface
 import java.io.File
@@ -32,6 +34,7 @@ class ProgramRecorder(
     private var trackIndex = -1
     private var outputFile: File? = null
     private var outputDescriptor: android.os.ParcelFileDescriptor? = null
+    private var outputUri: Uri? = null
     private var started = false
 
     @Synchronized
@@ -43,10 +46,12 @@ class ProgramRecorder(
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/MultiCam Studio")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
             }
         }
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
         if (uri != null) {
+            outputUri = uri
             outputDescriptor = resolver.openFileDescriptor(uri, "w")
         }
         val pfd = outputDescriptor
@@ -101,7 +106,11 @@ class ProgramRecorder(
         val encoder = codec ?: return
         val info = MediaCodec.BufferInfo()
         var done = false
+        val deadline = if (endOfStream) SystemClock.elapsedRealtime() + 15_000L else Long.MAX_VALUE
         while (!done) {
+            if (endOfStream && SystemClock.elapsedRealtime() >= deadline) {
+                throw IllegalStateException("ভিডিও encoder সময়মতো বন্ধ হয়নি")
+            }
             val index = encoder.dequeueOutputBuffer(info, if (endOfStream) 10_000 else 0)
             when {
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> done = !endOfStream
@@ -113,7 +122,8 @@ class ProgramRecorder(
                 }
                 index >= 0 -> {
                     val buffer = encoder.getOutputBuffer(index)
-                    if (buffer != null && info.size > 0 && muxerStarted) {
+                    val codecConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                    if (buffer != null && info.size > 0 && muxerStarted && !codecConfig) {
                         buffer.position(info.offset)
                         buffer.limit(info.offset + info.size)
                         muxer!!.writeSampleData(trackIndex, buffer, info)
@@ -139,6 +149,16 @@ class ProgramRecorder(
             try { if (muxerStarted) muxer?.stop() } catch (_: Exception) { }
             try { muxer?.release() } catch (_: Exception) { }
             try { outputDescriptor?.close() } catch (_: Exception) { }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    outputUri?.let { uri ->
+                        resolver.update(uri, ContentValues().apply {
+                            put(MediaStore.Video.Media.IS_PENDING, 0)
+                        }, null, null)
+                    }
+                } catch (_: Exception) { }
+            }
+            outputUri = null
             codec = null
             inputSurface = null
             muxer = null
