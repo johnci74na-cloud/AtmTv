@@ -48,6 +48,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorService
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.withContext
 
@@ -174,6 +175,8 @@ private fun CameraScreen(
         permissionGranted = grants[Manifest.permission.CAMERA] == true
     }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var analysisExecutor by remember { mutableStateOf<ExecutorService?>(null) }
 
     LaunchedEffect(permissionGranted, previewView) {
         val view = previewView ?: return@LaunchedEffect
@@ -188,29 +191,16 @@ private fun CameraScreen(
                 MainActivity.activeVideoCapture = videoCapture
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setTargetResolution(android.util.Size(640, 360))
                     .build()
-                analysis.setAnalyzer(Executors.newSingleThreadExecutor()) { image ->
+                val executor = Executors.newSingleThreadExecutor()
+                analysisExecutor = executor
+                analysis.setAnalyzer(executor) { image ->
                     try {
-                        val y = image.planes[0].buffer
-                        val u = image.planes[1].buffer
-                        val v = image.planes[2].buffer
-                        val ySize = y.remaining()
-                        val uvSize = u.remaining()
-                        val nv21 = ByteArray(ySize + uvSize * 2)
-                        y.get(nv21, 0, ySize)
-                        val uBytes = ByteArray(uvSize); u.get(uBytes)
-                        val vBytes = ByteArray(uvSize); v.get(vBytes)
-                        var p = ySize
-                        for (i in 0 until uvSize) {
-                            nv21[p++] = vBytes[i]
-                            nv21[p++] = uBytes[i]
-                        }
+                        val nv21 = imageToNv21(image)
                         val yuv = YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
                         val out = ByteArrayOutputStream()
-                        yuv.compressToJpeg(Rect(0, 0, image.width, image.height), 55, out)
-                        (context as? MainActivity)?.let { activity ->
-                            activity.runOnUiThread { }
-                        }
+                        yuv.compressToJpeg(Rect(0, 0, image.width, image.height), 60, out)
                         latestFrameSink?.invoke(out.toByteArray())
                     } catch (_: Exception) {
                     } finally {
@@ -219,6 +209,7 @@ private fun CameraScreen(
                 }
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, videoCapture, analysis)
+                boundProvider = provider
                 onStartServer()
                 serverStarted = true
             } catch (_: Exception) {
@@ -230,6 +221,10 @@ private fun CameraScreen(
     DisposableEffect(Unit) {
         onDispose {
             onStopServer()
+            try { boundProvider?.unbindAll() } catch (_: Exception) { }
+            boundProvider = null
+            analysisExecutor?.shutdown()
+            analysisExecutor = null
             MainActivity.activeVideoCapture = null
         }
     }
@@ -251,6 +246,42 @@ private fun CameraScreen(
         ) { Text(if (permissionGranted) "Camera permission ready" else "Allow camera and microphone") }
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
     }
+}
+
+
+/** Converts CameraX YUV_420_888 planes to NV21 while respecting row and pixel strides. */
+private fun imageToNv21(image: androidx.camera.core.ImageProxy): ByteArray {
+    val width = image.width
+    val height = image.height
+    val ySize = width * height
+    val chromaWidth = (width + 1) / 2
+    val chromaHeight = (height + 1) / 2
+    val output = ByteArray(ySize + 2 * chromaWidth * chromaHeight)
+    val yPlane = image.planes[0]
+    val uPlane = image.planes[1]
+    val vPlane = image.planes[2]
+
+    val yBuffer = yPlane.buffer.duplicate()
+    var outIndex = 0
+    for (row in 0 until height) {
+        val rowStart = row * yPlane.rowStride
+        for (col in 0 until width) {
+            output[outIndex++] = yBuffer.get(rowStart + col * yPlane.pixelStride)
+        }
+    }
+
+    val uBuffer = uPlane.buffer.duplicate()
+    val vBuffer = vPlane.buffer.duplicate()
+    val chromaStart = ySize
+    for (row in 0 until chromaHeight) {
+        for (col in 0 until chromaWidth) {
+            val uIndex = row * uPlane.rowStride + col * uPlane.pixelStride
+            val vIndex = row * vPlane.rowStride + col * vPlane.pixelStride
+            output[chromaStart + (row * chromaWidth + col) * 2] = vBuffer.get(vIndex)
+            output[chromaStart + (row * chromaWidth + col) * 2 + 1] = uBuffer.get(uIndex)
+        }
+    }
+    return output
 }
 
 @Volatile
