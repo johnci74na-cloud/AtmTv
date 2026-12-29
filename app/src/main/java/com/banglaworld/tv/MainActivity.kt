@@ -191,8 +191,8 @@ fun BanglaWorldApp() {
                     }
                     item {
                         Column(Modifier.fillMaxWidth().background(
-                            RoundedCornerShape(20.dp),
-                            brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF14394A), Panel))
+                            brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF14394A), Panel)),
+                            shape = RoundedCornerShape(20.dp)
                         ).padding(19.dp)) {
                             Text("PREMIUM LIVE TV", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                             Spacer(Modifier.height(9.dp))
