@@ -59,17 +59,11 @@ data class TvChannel(
 }
 
 /*
- * Only broadcaster-hosted public streams are configured here.
+ * Configured stream URLs are checked by the CI workflow; failed endpoints are excluded from the visible channel list.
  * Other channel entries remain visible in the guide but are not falsely marked playable.
  */
 private val channelList = listOf(
     // Bangladesh: public stream URLs collected from broadcaster/public playlist sources.
-    TvChannel("BTV", "Bangladesh", "Entertainment",
-        "https://www.btvlive.gov.bd/live/37f2df30-3edf-42f3-a2ee-6185002c841c/BD/355ba051-9a60-48aa-adcf-5a6c64da8c5c/index.m3u8"),
-    TvChannel("BTV Sangsad", "Bangladesh", "News",
-        "https://www.btvlive.gov.bd/live/37f2df30-3edf-42f3-a2ee-6185002c841c/BD/9ee3b4f9-fd0a-47c5-a135-2575c5691613/index.m3u8"),
-    TvChannel("BTV Chattogram", "Bangladesh", "News",
-        "https://www.btvlive.gov.bd/live/37f2df30-3edf-42f3-a2ee-6185002c841c/BD/a707f2dc-9704-413a-a67c-17c64a77c350/index.m3u8"),
     TvChannel("Ananda TV", "Bangladesh", "Entertainment", "http://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/anandatv.stream/index.m3u8"),
     TvChannel("Asian TV", "Bangladesh", "Entertainment", "https://drk6xq0vhn.gpcdn.net/hls/asian_tv.m3u8"),
     TvChannel("ATN Bangla", "Bangladesh", "Entertainment", "https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/atnbd-8-org.stream/tracks-v1a1/mono.m3u8"),
@@ -82,7 +76,6 @@ private val channelList = listOf(
     TvChannel("Deepto TV", "Bangladesh", "Entertainment", "https://byphdgllyk.gpcdn.net/hls/deeptotv/index.m3u8"),
     TvChannel("Ekattor TV", "Bangladesh", "News", "https://nkafmbewiff.gpcdn.net/tile_1/master.m3u8"),
     TvChannel("Ekhon TV", "Bangladesh", "News", "http://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/globaltv.stream/index.m3u8"),
-    TvChannel("GTV", "Bangladesh", "Sports", "https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/gazibdz.stream/live-orgin/gazibdz.stream/playlist.m3u8"),
     TvChannel("Jamuna TV", "Bangladesh", "News", "https://drk6xq0vhn.gpcdn.net/hls/jamuna_tv.m3u8"),
     TvChannel("Maasranga TV", "Bangladesh", "Entertainment", "https://mtv.sunplex.live/MAASRANGA/index.m3u8"),
     TvChannel("Mohona TV", "Bangladesh", "Entertainment", "https://drk6xq0vhn.gpcdn.net/hls/mohona_tv.m3u8"),
@@ -91,22 +84,18 @@ private val channelList = listOf(
     TvChannel("My TV", "Bangladesh", "Entertainment", "http://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/mytv-up-off.stream/index.m3u8"),
     TvChannel("News 24", "Bangladesh", "News", "https://amg13643-amg13643c1-amgplt0016.playout.now3.amagi.tv/ts-eu-w1-n2/playlist/amg13643-amg13643c1-amgplt0016/playlist.m3u8"),
     TvChannel("Nexus TV", "Bangladesh", "Entertainment", "https://drk6xq0vhn.gpcdn.net/hls/nexus_tv.m3u8"),
-    TvChannel("NTV", "Bangladesh", "Entertainment", "https://tvsen5.aynaott.com/xV4jEKf3D9zc/index.m3u8"),
     TvChannel("Rajdhani TV", "Bangladesh", "Entertainment", "https://drk6xq0vhn.gpcdn.net/hls/rajdhani_tv.m3u8"),
     TvChannel("RTV", "Bangladesh", "Entertainment", "https://j6nfugukcl.gpcdn.net/tile_6/master.m3u8"),
     TvChannel("SA TV", "Bangladesh", "Entertainment", "https://nkafmbewiff.gpcdn.net/tile_3/master.m3u8"),
-    TvChannel("Bangla Vision", "Bangladesh", "Entertainment", "https://tvsen5.aynaott.com/banglavision/index.m3u8"),
     TvChannel("Ekushey TV", "Bangladesh", "Entertainment", "https://ekusheyserver.com/etvlivesn.m3u8"),
     TvChannel("DW English", "International", "News", "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"),
     TvChannel("France 24 English", "International", "News", "https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_2300.m3u8"),
-    TvChannel("Al Jazeera English", "International", "News", "https://live-hls-web-aje.getaj.net/AJE/index.m3u8"),
     TvChannel("NHK World", "International", "Documentary", "https://masterpl.hls.nhkworld.jp/hls/w/live/smarttv.m3u8"),
     TvChannel("CGTN", "International", "News", "https://news.cgtn.com/resource/live/english/cgtn-news.m3u8"),
     TvChannel("TRT World", "International", "News", "https://tv-trtworld.medya.trt.com.tr/master.m3u8"),
 
     // Dedicated Kids section: Hindi streams are listed in the public playlist source.
     TvChannel("Discovery Kids", "India", "Kids", "https://drk6xq0vhn.gpcdn.net/hls/discovery_kids.m3u8", "हिन्दी"),
-    TvChannel("Disney Channel", "India", "Kids", "http://212.5.144.156:8080/disney/index.m3u8", "हिन्दी"),
     TvChannel("Epic Kids", "India", "Kids", "https://cc-t8lqe1o99pszu.akamaized.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-t8lqe1o99pszu/playlist.m3u8", "हिन्दी"),
     TvChannel("Green Gold TV", "India", "Kids", "https://cc-szrmqvu8zkg16.akamaized.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-szrmqvu8zkg16/greengold/stream/grngld/playlist.m3u8", "हिन्दी"),
     TvChannel("Pogo", "India", "Kids", "https://drk6xq0vhn.gpcdn.net/hls/pogo_sd.m3u8", "हिन्दी"),
