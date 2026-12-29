@@ -147,26 +147,41 @@ class ProgramRecorder(
     @Synchronized
     fun stop() {
         if (!started) return
+        var eosDrained = false
+        var muxerFinalized = false
         try {
             codec?.signalEndOfInputStream()
             drain(true)
+            eosDrained = true
         } finally {
             try { codec?.stop() } catch (_: Exception) { }
             try { codec?.release() } catch (_: Exception) { }
             try { inputSurface?.release() } catch (_: Exception) { }
-            try { if (muxerStarted) muxer?.stop() } catch (_: Exception) { }
+            try {
+                if (muxerStarted) {
+                    muxer?.stop()
+                    muxerFinalized = eosDrained
+                }
+            } catch (_: Exception) { }
             try { muxer?.release() } catch (_: Exception) { }
             try { outputDescriptor?.close() } catch (_: Exception) { }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
                     outputUri?.let { uri ->
-                        resolver.update(uri, ContentValues().apply {
-                            put(MediaStore.Video.Media.IS_PENDING, 0)
-                        }, null, null)
+                        if (muxerFinalized) {
+                            resolver.update(uri, ContentValues().apply {
+                                put(MediaStore.Video.Media.IS_PENDING, 0)
+                            }, null, null)
+                        } else {
+                            resolver.delete(uri, null, null)
+                        }
                     }
                 } catch (_: Exception) { }
+            } else if (!muxerFinalized) {
+                try { outputFile?.delete() } catch (_: Exception) { }
             }
             outputUri = null
+            outputFile = null
             codec = null
             inputSurface = null
             muxer = null
