@@ -1,15 +1,26 @@
 # Fresh Identity Browser
-Standalone Android browser using Mozilla GeckoView embedded in the APK. It does not launch or depend on Chrome, Firefox, or the system default browser.
 
-Initial features:
-- Embedded GeckoView engine and native browser UI
-- Address/search bar, back, forward, reload
-- Multiple tabs
-- Named storage profiles using GeckoSession context IDs to partition cookies and local storage
-- Private sessions
-- GeckoView tracking protection enabled per session
-- No VPN integration or external browser handoff
+Standalone Android browser built with Mozilla GeckoView embedded in the app. It does not hand links to Chrome, Firefox, or the device's default browser.
 
-Privacy note: storage profiles isolate browser storage; they do not change network IP or guarantee anonymity. Private mode does not hide activity from websites or network providers. Anti-abuse/security bypass and device-identity spoofing are not implemented.
+## Included in this build
+- Embedded GeckoView browser engine
+- Address bar with Brave or DuckDuckGo search
+- Back, forward, reload, loading progress
+- Multiple tabs with tab switching and closing
+- Named profiles using separate GeckoSession context IDs
+- Private Gecko sessions
+- GeckoView tracking protection enabled for every session
+- Local bookmarks and a bounded recent-history list
+- Privacy information and search-engine selection screen
+- No VPN integration
 
-Build: `gradle -p fresh-identity-browser assembleDebug`
+## Important privacy limits
+Profiles partition browser storage; they do not change the network IP address. Private browsing does not make a user anonymous and does not hide activity from websites, account providers, employers, or network operators. This app does not implement CAPTCHA evasion, anti-abuse bypass, or deceptive device-identity spoofing.
+
+The current build does not yet expose full cookie/cache deletion, granular per-site permission management, download management, or a complete tracker-inspection dashboard. Removing a profile from the profile list does not guarantee erasure of its underlying Gecko data; clearing the Android app's storage removes local app data.
+
+## Build
+`gradle -p fresh-identity-browser assembleDebug`
+
+## Testing status
+A successful CI compile confirms the Android project builds. It does not replace installation and runtime testing on physical Android devices.
