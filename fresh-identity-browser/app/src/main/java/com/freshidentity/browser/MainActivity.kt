@@ -109,6 +109,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     val tab = tabs.find { it.session === session }
                     if (tab != null) {
+                        recordVerificationSignal(url)
                         tab.url = url
                         if (tabs.indexOf(tab) == active) address.setText(url)
                     }
@@ -267,14 +268,17 @@ class MainActivity : Activity() {
     }
 
     private fun showMenu() {
-        val items = arrayOf("Add bookmark", "Bookmarks", "Recent history", "Privacy & settings", "Clear local history")
+        val items = arrayOf("Add bookmark", "Bookmarks", "Recent history", "Account manager", "Privacy diagnostics", "Verification event log", "Privacy & settings", "Clear local history")
         AlertDialog.Builder(this).setTitle("Browser menu").setItems(items) { _, which ->
             when (which) {
                 0 -> addBookmark()
                 1 -> showSavedList(bookmarks, "Bookmarks")
                 2 -> showSavedList(history, "Recent history")
-                3 -> showSettings()
-                4 -> AlertDialog.Builder(this).setMessage("Clear the locally saved history list? This does not clear website cookies or GeckoView cache.")
+                3 -> showAccountManager()
+                4 -> showPrivacyDiagnostics()
+                5 -> showVerificationLog()
+                6 -> showSettings()
+                7 -> AlertDialog.Builder(this).setMessage("Clear the locally saved history list? This does not clear website cookies or GeckoView cache.")
                     .setPositiveButton("Clear") { _, _ -> history.clear(); persistLists(); Toast.makeText(this, "Local history cleared", Toast.LENGTH_SHORT).show() }
                     .setNegativeButton("Cancel", null).show()
             }
@@ -297,6 +301,88 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, index ->
             address.setText(items[index]); navigate()
         }.setNegativeButton("Close", null).show()
+    }
+
+    // Stores account labels only; never collect passwords or verification codes.
+    private fun accountLabels(): MutableList<String> =
+        (prefs.getString("account_labels", "") ?: "").split("\n").filter { it.isNotBlank() }.distinct().toMutableList()
+
+    private fun showAccountManager() {
+        val labels = accountLabels()
+        val options = labels + "＋ Add account label"
+        AlertDialog.Builder(this).setTitle("Account manager (" + labels.size + ")")
+            .setItems(options.toTypedArray()) { _, index ->
+                if (index == labels.size) {
+                    val input = EditText(this).apply {
+                        hint = "Email address / account label"
+                        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                    }
+                    AlertDialog.Builder(this).setTitle("Add account label")
+                        .setMessage("Only the address/label is saved locally. Passwords and verification codes are never requested.")
+                        .setView(input).setPositiveButton("Save") { _, _ ->
+                            val value = input.text.toString().trim()
+                            if (value.isNotBlank() && value !in labels) {
+                                labels.add(value)
+                                prefs.edit().putString("account_labels", labels.joinToString("\n")).apply()
+                            }
+                            showAccountManager()
+                        }.setNegativeButton("Cancel", null).show()
+                } else {
+                    AlertDialog.Builder(this).setTitle(labels[index])
+                        .setItems(arrayOf("Open Google account sign-in", "Remove saved label")) { _, action ->
+                            if (action == 0) newTab("https://accounts.google.com/") else {
+                                labels.removeAt(index)
+                                prefs.edit().putString("account_labels", labels.joinToString("\n")).apply()
+                                showAccountManager()
+                            }
+                        }.show()
+                }
+            }.setPositiveButton("Done", null)
+            .setNeutralButton("Google accounts") { _, _ -> newTab("https://accounts.google.com/") }.show()
+    }
+
+    private fun showPrivacyDiagnostics() {
+        val details = "LOCAL DEVICE DIAGNOSTICS\n\n" +
+            "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + "\n" +
+            "Android: " + android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")\n" +
+            "App version: " + packageManager.getPackageInfo(packageName, 0).versionName + "\n" +
+            "Engine: Embedded Mozilla GeckoView\n" +
+            "Tracking protection: enabled for each Gecko session\n" +
+            "Profile isolation: GeckoSession context IDs\n" +
+            "Private sessions: enabled\n\n" +
+            "LIMITS\nProfiles separate local browser storage; they do not change your IP address or conceal device/account signals. This screen does not spoof fingerprints. Websites may still observe browser and device characteristics."
+        AlertDialog.Builder(this).setTitle("Privacy diagnostics").setMessage(details)
+            .setPositiveButton("OK", null).show()
+    }
+
+    private fun recordVerificationSignal(url: String) {
+        val lower = url.lowercase()
+        val category = when {
+            lower.contains("challenge") -> "Sign-in challenge page observed"
+            lower.contains("captcha") -> "CAPTCHA-related page observed"
+            lower.contains("phone") || lower.contains("sms") -> "Phone/SMS-related page observed"
+            else -> return
+        }
+        val old = prefs.getString("verification_events", "").orEmpty()
+        val entry = System.currentTimeMillis().toString() + "|" + category
+        val rows = (listOf(entry) + old.split("\n").filter { it.contains("|") }).take(50)
+        prefs.edit().putString("verification_events", rows.joinToString("\n")).apply()
+    }
+
+    private fun showVerificationLog() {
+        val rows = prefs.getString("verification_events", "").orEmpty().split("\n").filter { it.contains("|") }
+        val message = if (rows.isEmpty()) "No supported verification-related navigation signals have been recorded yet." else
+            rows.joinToString("\n\n") { row ->
+                val parts = row.split("|", limit = 2)
+                val time = parts[0].toLongOrNull()?.let {
+                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it))
+                } ?: "Unknown time"
+                time + " • " + parts.getOrElse(1) { "Observed event" }
+            }
+        AlertDialog.Builder(this).setTitle("Verification event log")
+            .setMessage(message)
+            .setNeutralButton("Clear log") { _, _ -> prefs.edit().remove("verification_events").apply() }
+            .setPositiveButton("Close", null).show()
     }
 
     private fun showSettings() {
