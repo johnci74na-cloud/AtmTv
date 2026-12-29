@@ -1,7 +1,12 @@
 package com.banglaworld.tv
 
+import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -104,7 +109,7 @@ private val channelList = listOf(
     TvChannel("Super Simple Songs", "International", "Kids", "https://janson-supersimplesongs-1-us.roku.wurl.tv/playlist.m3u8", "English")
 )
 
-class MainActivity : ComponentActivity() {
+private object PlaybackSession {\n    var activePlayer: ExoPlayer? = null\n}\n\nclass MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { BanglaWorldApp() }
@@ -414,7 +419,7 @@ private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
     }
     var serverIndex by remember(channel.name) { mutableIntStateOf(0) }
     var serverMenuExpanded by remember { mutableStateOf(false) }
-    val player = remember(channel.name, serverIndex) {
+    val activity = context as? Activity\n    val player = remember(channel.name, serverIndex) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(streamUrls[serverIndex]))
             addListener(object : Player.Listener {
