@@ -3,7 +3,6 @@ package com.banglaworld.tv
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -432,33 +431,37 @@ private fun LivePlayerDialog(channel: TvChannel, onClose: () -> Unit) {
     }
     var serverIndex by remember(channel.name) { mutableIntStateOf(0) }
     var serverMenuExpanded by remember { mutableStateOf(false) }
-    val activity = context as? Activity
-    val player = remember(channel.name, serverIndex) {
+    val latestServerIndex = rememberUpdatedState(serverIndex)
+    val player = remember(channel.name) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(streamUrls[serverIndex]))
             addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    // Try the next configured public server automatically.
-                    if (serverIndex < streamUrls.lastIndex) serverIndex += 1
+                    // Move to the next configured stream without rebuilding the player.
+                    val nextIndex = latestServerIndex.value + 1
+                    if (nextIndex <= streamUrls.lastIndex) serverIndex = nextIndex
                 }
             })
-            prepare()
-            playWhenReady = true
+        }
+    }
+    LaunchedEffect(player, serverIndex) {
+        if (serverIndex in streamUrls.indices) {
+            player.stop()
+            player.clearMediaItems()
+            player.setMediaItem(MediaItem.fromUri(streamUrls[serverIndex]))
+            player.prepare()
+            player.playWhenReady = true
         }
     }
     DisposableEffect(player) {
         PlaybackSession.activePlayer = player
-        val previousOrientation = activity?.requestedOrientation
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose {
             if (PlaybackSession.activePlayer === player) PlaybackSession.activePlayer = null
-            activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             player.release()
         }
     }
     Dialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             Column(Modifier.fillMaxSize()) {
