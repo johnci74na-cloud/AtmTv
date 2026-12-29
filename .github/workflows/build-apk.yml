@@ -19,6 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check configured stream URLs
+        run: |
+          python3 scripts/check_streams.py | tee /tmp/stream-check.log
+          cat stream-check-summary.md >> "$GITHUB_STEP_SUMMARY"
+        continue-on-error: true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
