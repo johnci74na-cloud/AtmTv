@@ -48,6 +48,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import fi.iki.elonen.NanoHTTPD
+import kotlinx.coroutines.withContext
 
 private enum class DeviceRole { CONTROLLER, CAMERA }
 
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
         try {
             server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
             cameraServer = server
+            latestFrameSink = server::updateFrame
         } catch (_: Exception) {
             cameraServer = null
         }
@@ -88,10 +91,11 @@ class MainActivity : ComponentActivity() {
         val file = File(folder, "MultiCam_$stamp.mp4")
         val options = FileOutputOptions.Builder(file).build()
         try {
-            cameraRecording = capture.output
-                .prepareRecording(this, options)
-                .withAudioEnabled()
-                .start(ContextCompat.getMainExecutor(this)) { event ->
+            var pending = capture.output.prepareRecording(this, options)
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                pending = pending.withAudioEnabled()
+            }
+            cameraRecording = pending.start(ContextCompat.getMainExecutor(this)) { event ->
                     if (event is VideoRecordEvent.Finalize) cameraRecording = null
                 }
         } catch (_: Exception) {
@@ -108,6 +112,7 @@ class MainActivity : ComponentActivity() {
         stopCameraRecording()
         try { cameraServer?.stop() } catch (_: Exception) { }
         cameraServer = null
+        latestFrameSink = null
         super.onDestroy()
     }
 
@@ -285,13 +290,13 @@ private fun ControllerScreen(onBack: () -> Unit) {
             Button(onClick = {
                 scope.launch(Dispatchers.IO) {
                     val results = cameras.map { ip -> requestCamera(ip, "start") }
-                    status = if (results.all { it }) "সব Camera-তে রেকর্ডিং শুরু করার কমান্ড পাঠানো হয়েছে" else "কিছু Camera-তে সংযোগ হয়নি"
+                    withContext(Dispatchers.Main) { status = if (results.all { it }) "সব Camera-তে রেকর্ডিং শুরু করার কমান্ড পাঠানো হয়েছে" else "কিছু Camera-তে সংযোগ হয়নি" }
                 }
             }, modifier = Modifier.weight(1f)) { Text("সব REC") }
             Button(onClick = {
                 scope.launch(Dispatchers.IO) {
                     val results = cameras.map { ip -> requestCamera(ip, "stop") }
-                    status = if (results.all { it }) "সব Camera-তে Stop কমান্ড পাঠানো হয়েছে" else "কিছু Camera-তে সংযোগ হয়নি"
+                    withContext(Dispatchers.Main) { status = if (results.all { it }) "সব Camera-তে Stop কমান্ড পাঠানো হয়েছে" else "কিছু Camera-তে সংযোগ হয়নি" }
                 }
             }, modifier = Modifier.weight(1f)) { Text("সব STOP") }
         }
