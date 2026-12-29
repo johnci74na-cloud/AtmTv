@@ -49,15 +49,23 @@ class ProgramRecorder(
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
         }
-        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-        if (uri != null) {
-            outputUri = uri
-            outputDescriptor = resolver.openFileDescriptor(uri, "w")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    outputUri = uri
+                    outputDescriptor = resolver.openFileDescriptor(uri, "w")
+                }
+            } catch (_: Exception) {
+                outputDescriptor = null
+            }
         }
         val pfd = outputDescriptor
         if (pfd != null) {
             muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         } else {
+            outputUri?.let { try { resolver.delete(it, null, null) } catch (_: Exception) { } }
+            outputUri = null
             fallbackDirectory.mkdirs()
             outputFile = File(fallbackDirectory, "MultiCam_Program_$stamp.mp4")
             muxer = MediaMuxer(outputFile!!.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
